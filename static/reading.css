@@ -1,0 +1,13 @@
+/* Marks in the article's page (src/page/marks.ts). The band brings its own text color, so that the text can be read on light
+   and dark pages alike: 9:1 on the band. */
+::highlight(chibi-mimi-reading) {
+  background-color: #a9c6ff;
+  color: #0b1f4d;
+  -webkit-text-fill-color: #0b1f4d;
+  text-decoration: underline 3px #1657e8;
+}
+
+/* The sentence to come, while what is being read does not show on the page. */
+::highlight(chibi-mimi-next) {
+  text-decoration: underline 3px dotted #4d84ff;
+}

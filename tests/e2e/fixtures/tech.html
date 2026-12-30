@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <title>ブラウザだけで音声合成を動かす | てくてくノート</title>
+</head>
+<body>
+  <header class="site-header"><a href="/">てくてくノート</a> <a href="/tags">タグ一覧</a> <button>ログイン</button></header>
+  <main>
+    <article>
+      <h1>ブラウザだけで音声合成を動かす</h1>
+      <p>この記事では、<strong>WebAssembly</strong> を使ってブラウザの中で音声を作る方法を紹介します。詳しくは<a href="https://example.com/docs/wasm">公式ドキュメント</a>を参照してください。</p>
+      <h2>準備</h2>
+      <p>まず、次のコマンドでパッケージを入れます。</p>
+      <pre><code>npm install chibi-runtime</code></pre>
+      <p>モデルは初回だけダウンロードされ、二回目からはキャッシュが使われます。</p>
+      <h2>比較</h2>
+      <table>
+        <tr><th>方式</th><th>通信</th></tr>
+        <tr><td>サーバーで合成</td><td>本文を送る</td></tr>
+        <tr><td>ブラウザで合成</td><td>本文を送らない</td></tr>
+      </table>
+      <ol>
+        <li>モデルを読み込む</li>
+        <li>文に分けて合成する</li>
+        <li>できた順に再生する</li>
+      </ol>
+      <figure><img src="/images/diagram.png" alt="構成図"><figcaption>図一 処理の流れ</figcaption></figure>
+      <p>以上で、外部に本文を送らずに読み上げられるようになります。</p>
+    </article>
+  </main>
+  <aside><h3>この記事を書いた人</h3><p>週末にブラウザで遊んでいるエンジニアです。</p></aside>
+  <footer>てくてくノート 2026</footer>
+</body>
+</html>

@@ -1,0 +1,15 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema-jsonc.json",
+  "entry": [
+    "src/popup/popup.ts",
+    "src/page/page.ts",
+    "src/offscreen/offscreen.ts",
+    "src/worker/tts-worker.ts",
+    // Run by hand; each says how in its first lines.
+    "scripts/icons.mjs",
+    "scripts/store-assets.mjs"
+  ],
+  "project": ["{src,scripts,tests}/**/*.{js,cjs,mjs,jsx,ts,cts,mts,tsx}"],
+  // Part of macOS, where the icons are made.
+  "ignoreBinaries": ["sips"]
+}

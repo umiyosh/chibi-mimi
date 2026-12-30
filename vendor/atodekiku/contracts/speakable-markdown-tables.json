@@ -1,0 +1,53 @@
+{
+  "note": "expected is whitespace-normalized speech (single spaces). TS keeps newlines and Rust collapses them in normalizeSpeechWhitespace, so both sides normalize before comparing.",
+  "cases": [
+    {
+      "name": "spaced table",
+      "body": "| 名前 | 値 |\n| --- | --- |\n| A | 1 |\n| B | 2 |",
+      "chunkText": "| 名前 | 値 |\n| --- | --- |\n| A | 1 |\n| B | 2 |",
+      "expected": "名前 値 A 1 B 2"
+    },
+    {
+      "name": "compact table without cell spacing",
+      "body": "|A|B|\n|-|-|\n|1|2|",
+      "chunkText": "|A|B|\n|-|-|\n|1|2|",
+      "expected": "A B 1 2"
+    },
+    {
+      "name": "alignment delimiter row",
+      "body": "| 左 | 中 | 右 |\n| :--- | :---: | ---: |\n| a | b | c |",
+      "chunkText": "| 左 | 中 | 右 |\n| :--- | :---: | ---: |\n| a | b | c |",
+      "expected": "左 中 右 a b c"
+    },
+    {
+      "name": "empty cells",
+      "body": "| 名前 | 備考 |\n| --- | --- |\n| A |  |\n|  | B |",
+      "chunkText": "| 名前 | 備考 |\n| --- | --- |\n| A |  |\n|  | B |",
+      "expected": "名前 備考 A B"
+    },
+    {
+      "name": "chunk starts inside the delimiter row",
+      "body": "| 名前 | 値 |\n| --- | --- |\n| A | 1 |",
+      "chunkText": "-- |\n| A | 1 |",
+      "expected": "A 1"
+    },
+    {
+      "name": "escaped pipe inside a cell",
+      "body": "| 記号 | 説明 |\n| --- | --- |\n| a \\| b | 区切り |",
+      "chunkText": "| 記号 | 説明 |\n| --- | --- |\n| a \\| b | 区切り |",
+      "expected": "記号 説明 a b 区切り"
+    },
+    {
+      "name": "table between paragraphs",
+      "body": "前段です。\n\n| 名前 | 値 |\n| --- | --- |\n| A | 1 |\n\n後段です。",
+      "chunkText": "前段です。\n\n| 名前 | 値 |\n| --- | --- |\n| A | 1 |\n\n後段です。",
+      "expected": "前段です。 名前 値 A 1 後段です。"
+    },
+    {
+      "name": "thematic break is not a delimiter row",
+      "body": "前段です。\n\n---\n\n後段です。",
+      "chunkText": "前段です。\n\n---\n\n後段です。",
+      "expected": "前段です。 --- 後段です。"
+    }
+  ]
+}

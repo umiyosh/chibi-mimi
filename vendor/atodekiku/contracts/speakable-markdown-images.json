@@ -1,0 +1,22 @@
+{
+  "cases": [
+    {
+      "name": "escaped URL alt with visible text",
+      "body": "![https://storage.googleapis.com/gweb-cloudblog-publish/images/3\\_GC\\_BlogGraphics\\_Anthropic.max-2200x2200.jpg](https://storage.googleapis.com/gweb-cloudblog-publish/images/3_GC_BlogGraphics_Anthropic.max-2200x2200.jpg)\n\n![https://storage.googleapis.com/gweb-cloudblog-publish/images/3\\_GC\\_BlogGraphics\\_Anthropic.max-2200x2200.jpg](https://storage.googleapis.com/gweb-cloudblog-publish/images/3_GC_BlogGraphics_Anthropic.max-2200x2200.jpg)\n\n地域エンドポイントからClaudeモデルを提供する エンタープライズセキュリティとデータ主権が組み込まれています",
+      "chunkText": "![https://storage.googleapis.com/gweb-cloudblog-publish/images/3\\_GC\\_BlogGraphics\\_Anthropic.max-2200x2200.jpg](https://storage.googleapis.com/gweb-cloudblog-publish/images/3_GC_BlogGraphics_Anthropic.max-2200x2200.jpg)\n\n![https://storage.googleapis.com/gweb-cloudblog-publish/images/3\\_GC\\_BlogGraphics\\_Anthropic.max-2200x2200.jpg](https://storage.googleapis.com/gweb-cloudblog-publish/images/3_GC_BlogGraphics_Anthropic.max-2200x2200.jpg)\n\n地域エンドポイントからClaudeモデルを提供する エンタープライズセキュリティとデータ主権が組み込まれています",
+      "expected": "地域エンドポイントからClaudeモデルを提供する エンタープライズセキュリティとデータ主権が組み込まれています"
+    },
+    {
+      "name": "linked image with visible text",
+      "body": "前段です。\n\n[![画像の代替文](https://example.com/image.png)](https://example.com/source)\n\n後段です。",
+      "chunkText": "[![画像の代替文](https://example.com/image.png)](https://example.com/source)\n\n後段です。",
+      "expected": "後段です。"
+    },
+    {
+      "name": "chunk starts inside linked image",
+      "body": "前段です。\n\n[![画像の代替文](https://example.com/image.png)](https://example.com/source)\n\n後段です。",
+      "chunkText": "像の代替文](https://example.com/image.png)](https://example.com/source)\n\n後段です。",
+      "expected": "後段です。"
+    }
+  ]
+}

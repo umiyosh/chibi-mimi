@@ -1,0 +1,222 @@
+{
+  "note": "Emoji and HTML tags in an article's text (#672). hasSpeech: the frontend's hasSpeakableChunkText and whether Irodori's and Pocket TTS's speech text is not empty. irodori: the speech text Irodori reads, or irodoriReadsAs: a text Irodori reads the same (for English words, whose reading differs between macOS and Linux). chunkCases: the same for chunkText cut out of body at its offsets, as an article's chunk; hasSpeech there is the frontend's hasSpeakableArticleChunkText. htmlElementNames: the elements whose tags the local models do not read (Rust chunking/html_tags.rs, TS speechMarkup.ts).",
+  "htmlElementNames": [
+    "a",
+    "abbr",
+    "article",
+    "aside",
+    "audio",
+    "b",
+    "blockquote",
+    "br",
+    "center",
+    "cite",
+    "code",
+    "dd",
+    "del",
+    "details",
+    "div",
+    "dl",
+    "dt",
+    "em",
+    "figcaption",
+    "figure",
+    "font",
+    "footer",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "header",
+    "hr",
+    "i",
+    "iframe",
+    "img",
+    "ins",
+    "kbd",
+    "li",
+    "main",
+    "mark",
+    "nav",
+    "ol",
+    "p",
+    "picture",
+    "pre",
+    "q",
+    "s",
+    "section",
+    "small",
+    "source",
+    "span",
+    "strike",
+    "strong",
+    "sub",
+    "summary",
+    "sup",
+    "table",
+    "tbody",
+    "td",
+    "tfoot",
+    "th",
+    "thead",
+    "tr",
+    "u",
+    "ul",
+    "video",
+    "wbr"
+  ],
+  "cases": [
+    {
+      "name": "the opening of a Notion callout with its emoji",
+      "text": "<aside>\n💡",
+      "hasSpeech": false,
+      "irodori": ""
+    },
+    {
+      "name": "the closing tag of a Notion callout",
+      "text": "</aside>",
+      "hasSpeech": false,
+      "irodori": ""
+    },
+    {
+      "name": "a whole Notion callout",
+      "text": "<aside>\n💡\n\n読み方：初動は冒頭の「最初の 15 分」だけでできる。\n\n</aside>",
+      "hasSpeech": true,
+      "irodori": "読み方：初動は冒頭の「最初の15 分」だけでできる。"
+    },
+    {
+      "name": "emoji sequences: ZWJ, keycap, flags, skin tone, variation selector",
+      "text": "👨‍👩‍👧 家族 1️⃣ 🇯🇵 👍🏽 ❤️ 🏴󠁧󠁢󠁳󠁣󠁴󠁿 ⚠️ です",
+      "hasSpeech": true,
+      "irodori": "家族 1です"
+    },
+    {
+      "name": "emoji only",
+      "text": "😊🎉✨",
+      "hasSpeech": false,
+      "irodori": ""
+    },
+    {
+      "name": "an emoji between Japanese words",
+      "text": "今日は晴れ☀️ 最高😊",
+      "hasSpeech": true,
+      "irodori": "今日は晴れ 最高"
+    },
+    {
+      "name": "a keycap keeps its digit",
+      "text": "1️⃣",
+      "hasSpeech": true,
+      "irodori": "1"
+    },
+    {
+      "name": "details and summary",
+      "text": "<details><summary>要約</summary>本文</details>",
+      "hasSpeech": true,
+      "irodori": "要約 本文"
+    },
+    {
+      "name": "tags with attributes and a self-closing tag",
+      "text": "<div align=\"center\"><img src=\"a.png\" alt=\"図\" /><br>説明</div>",
+      "hasSpeech": true,
+      "irodori": "説明"
+    },
+    {
+      "name": "a line break tag only",
+      "text": "<br>",
+      "hasSpeech": false,
+      "irodori": ""
+    },
+    {
+      "name": "upper-case tags",
+      "text": "<ASIDE>注意</ASIDE>",
+      "hasSpeech": true,
+      "irodori": "注意"
+    },
+    {
+      "name": "inequality signs and an arrow are not tags",
+      "text": "x < y かつ A -> B、1 < 2 > 0",
+      "hasSpeech": true,
+      "irodori": "エックスワイかつエービー、1 2 0"
+    },
+    {
+      "name": "angle brackets around a word that is no HTML element",
+      "text": "x<y かつ y>z",
+      "hasSpeech": true,
+      "irodori": "エックスワイかつワイゼット"
+    },
+    {
+      "name": "a tag mentioned in inline code is read",
+      "text": "`<aside>` 要素で囲む",
+      "hasSpeech": true,
+      "irodoriReadsAs": "aside 要素で囲む"
+    },
+    {
+      "name": "Japanese in angle brackets",
+      "text": "<名前> を入れる",
+      "hasSpeech": true,
+      "irodori": "名前 を入れる"
+    },
+    {
+      "name": "a tag alone in inline code is read",
+      "text": "`<aside>`",
+      "hasSpeech": true,
+      "irodoriReadsAs": "aside"
+    },
+    {
+      "name": "a tag in double-backtick inline code is read",
+      "text": "``<b>`` は太字",
+      "hasSpeech": true,
+      "irodoriReadsAs": "b は太字"
+    },
+    {
+      "name": "a greater-than sign in a double-quoted attribute does not end the tag",
+      "text": "<img alt=\"値 > 0\">説明",
+      "hasSpeech": true,
+      "irodori": "説明"
+    },
+    {
+      "name": "a greater-than sign in a single-quoted attribute does not end the tag",
+      "text": "<img alt='値 > 0'>説明",
+      "hasSpeech": true,
+      "irodori": "説明"
+    },
+    {
+      "name": "tags only, with a greater-than sign in an attribute",
+      "text": "<span title=\"a > b\"></span>",
+      "hasSpeech": false,
+      "irodori": ""
+    }
+  ],
+  "chunkCases": [
+    {
+      "name": "a chunk that starts inside a tag",
+      "body": "前文です。<img alt=\"値 > 0\" src=\"a.png\">後文です。",
+      "chunkText": "src=\"a.png\">後文です。",
+      "hasSpeech": true,
+      "irodoriReadsAs": "後文です。"
+    },
+    {
+      "name": "a chunk that ends inside a tag",
+      "body": "前文です。<img alt=\"値 > 0\" src=\"a.png\">後文です。",
+      "chunkText": "前文です。<img alt=\"値",
+      "hasSpeech": true,
+      "irodoriReadsAs": "前文です。"
+    },
+    {
+      "name": "a chunk inside a tag",
+      "body": "前文です。<img alt=\"値 > 0\" src=\"a.png\">後文です。",
+      "chunkText": "alt=\"値 > 0\" src=",
+      "hasSpeech": false,
+      "irodori": ""
+    },
+    {
+      "name": "a chunk cut out of inline code that mentions a tag",
+      "body": "`<aside>` 要素で囲む",
+      "chunkText": "<aside>` 要素で囲む",
+      "hasSpeech": true,
+      "irodoriReadsAs": "aside 要素で囲む"
+    }
+  ]
+}

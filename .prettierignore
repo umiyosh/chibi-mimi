@@ -1,0 +1,11 @@
+node_modules
+dist
+artifacts
+coverage
+package-lock.json
+
+# Copied unmodified from AtodeKiku; `npm run vendor:check` fails if a byte of it changes.
+vendor
+
+# Web pages as sites serve them. Their white space is part of what the extraction and the tests read.
+tests/e2e/fixtures

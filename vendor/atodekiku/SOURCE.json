@@ -1,0 +1,19 @@
+{
+  "repository": "https://github.com/umiyosh/AtodeKiku",
+  "commit": "60079e32e3868d19408195ce0b3c0e7f2cb9eb2b",
+  "files": {
+    "src/entities/article/import/articleImport.ts": "b466a82115ec9c04284ac1ef4c7a7f531d6d1da83665daf393a2a730b6c3f25d",
+    "src/entities/article/import/articleImport.test.ts": "0c12d4d757030596ea8aba36018687029d45e5bca421505d4f285f7b09b91a7c",
+    "src/entities/article/import/articleImportTable.ts": "ef0e5e548e8e3ae9ff2345f49706cb4bf398aabba7268853dc25bfe11d9412b7",
+    "src/entities/article/import/articleImportTable.test.ts": "6c4cc154273f075fd75647ffe24d9a13dadd0f1632e9cbe6909ec1b054009c32",
+    "src/entities/tts/text/ttsText.ts": "92e956c978cfb9d6c1dfe3530c8b9b5031e143fe8ff1697098d7afbf8f9cf035",
+    "src/entities/tts/text/ttsText.test.ts": "b05eef97a45aab34f376123006076b4d1259798657fa86fb5ed2837a4a2470c1",
+    "src/entities/tts/text/markdownTableText.ts": "c9e3c70fe9105414db9ce0094254546d055bbb9ede59f7156e0265bdef900937",
+    "src/entities/tts/text/markdownTableText.test.ts": "9303096b350e8250d09b6d9db94728ca64a3fa68e3c2641b04cbf9075ef88e8d",
+    "src/entities/tts/text/speechMarkup.ts": "0050791dd80ab7b10cce17979cc966f722d6245e30f9f524c060a88ada082e38",
+    "src/entities/tts/text/speechMarkup.test.ts": "e476e9519c1fa8e27f0ac605ccce6a33ef696c7d37ef375d0a0928f6fe344161",
+    "contracts/speakable-markdown-images.json": "df10cb94fe60566a662b670940fc88646de47bf5980083a057642d7f0039b9bc",
+    "contracts/speakable-markdown-tables.json": "4c439fcc68ea6b23ee5dd1b618cee54ed9429b8d9fbf3d357d018f7c14ebb261",
+    "contracts/speech-markup.json": "61ef140ae8563c218ca78e7f0aba0b9364facf0c6f015d5230be54365965e98d"
+  }
+}
