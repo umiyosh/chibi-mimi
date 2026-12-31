@@ -8,6 +8,11 @@ import type { WorkerReply, WorkerRequest } from "../../../src/protocol"
 
 type Listener = (message: unknown, sender: unknown, sendResponse: (value: unknown) => void) => void
 type Speech = { text: string; voice: string }
+type Load = {
+  reply: (message: WorkerReply) => Promise<void>
+  /** The worker itself breaks, as when its script does not load. */
+  crash: (message: string) => Promise<void>
+}
 type Source = { buffer: Speech | null; onended: (() => void) | null }
 
 /** What the stand-ins and the tests share: the tests read what happened here, and set what is to happen. */
@@ -34,15 +39,31 @@ export const stage = {
   /** The marks in the tab that is active, by name. */
   highlights: new Map<string, Set<Range>>(),
   /** When set, the worker's answers wait here until they are let go. */
-  heldAnswers: null as (() => void)[] | null
+  heldAnswers: null as (() => void)[] | null,
+  /** When set, the model does not load by itself: each request to load it waits here for what the test makes of it. */
+  heldLoads: null as Load[] | null
 }
 
 const speeches = new WeakMap<Float32Array, Speech>()
 
 class FakeWorker {
   onmessage: ((event: { data: WorkerReply }) => void) | null = null
+  onerror: ((event: { message: string }) => void) | null = null
   postMessage(request: WorkerRequest) {
     if (request.type === "speak") stage.asked.push(request.text)
+    if (stage.heldLoads && request.type === "load") {
+      stage.heldLoads.push({
+        reply: (data) => {
+          this.onmessage?.({ data })
+          return settle()
+        },
+        crash: (message) => {
+          this.onerror?.({ message })
+          return settle()
+        }
+      })
+      return
+    }
     const answer = () => this.onmessage?.({ data: this.answer(request) })
     if (stage.heldAnswers && request.type === "speak") stage.heldAnswers.push(answer)
     else queueMicrotask(answer)
@@ -345,6 +366,7 @@ export async function openPopup() {
   stage.sounding = null
   stage.heldResumes = null
   stage.heldAnswers = null
+  stage.heldLoads = null
   stage.heldScripts = null
   stage.offscreenLoaded = Promise.resolve()
   vi.stubGlobal("chrome", fakeChrome())

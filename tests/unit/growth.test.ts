@@ -11,6 +11,7 @@ import {
   openTab,
   other,
   read,
+  releaseAnswers,
   seekBar,
   settle,
   shown,
@@ -187,6 +188,21 @@ describe("a page that is joined above a line that ends the article", () => {
     await joinText(second)
     await finishAll()
     expect(stage.played).toEqual([...good, ...second, closing])
+  })
+
+  it("is read in order when the line was being synthesized", async () => {
+    await open()
+    await finishSentence()
+    await finishSentence()
+    stage.heldAnswers = []
+    await finishSentence()
+    expect(stage.asked.at(-1)).toBe(closing)
+    await joinText(second)
+    await releaseAnswers()
+    stage.heldAnswers = null
+    await finishAll()
+    expect(stage.played).toEqual([...good, ...second, closing])
+    expect(stage.asked.filter((it) => it === closing)).toHaveLength(1)
   })
 
   it("is read after the line that sounds, when the reading has come to it", async () => {
