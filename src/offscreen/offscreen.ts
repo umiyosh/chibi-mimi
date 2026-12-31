@@ -48,7 +48,7 @@ type Session = {
 
 let current = 0
 let session: Session | null = null
-let snapshot: Snapshot = { version: 0, state: { phase: "idle" }, metrics: { audioSeconds: 0 } }
+let snapshot: Snapshot = { version: 0, state: { phase: "idle" }, metrics: {} }
 let inflight: { session: number; index: number; voice: Voice } | null = null
 let context: AudioContext | null = null
 /** The tab of the article being read. Closing the port is what ends the click handling there and takes the mark away. */
@@ -59,14 +59,14 @@ let model: Promise<void> | null = null
 let modelLoaded = false
 let settleModel: { resolve: () => void; reject: (error: Error) => void } | null = null
 
-function publish(state: PlayerState, metrics: Partial<Metrics> = {}) {
+function publish(state: PlayerState, metrics: Metrics = {}) {
   snapshot = { version: snapshot.version + 1, state, metrics: { ...snapshot.metrics, ...metrics } }
   const event: PopupEvent = { target: "popup", type: "snapshot", snapshot }
   // With the popup closed nobody receives this; the popup asks for the snapshot when it opens.
   chrome.runtime.sendMessage(event).catch(() => {})
 }
 
-function publishPosition(s: Session, metrics: Partial<Metrics> = {}) {
+function publishPosition(s: Session, metrics: Metrics = {}) {
   const { title, playing: index, clickable } = s
   tellTab({ type: "reading", index })
   publish(
@@ -132,7 +132,7 @@ async function start(port: chrome.runtime.Port, clickedAt: number, page: Page) {
   stop()
   tab = port
   const id = current
-  snapshot = { ...snapshot, metrics: { audioSeconds: 0 } }
+  snapshot = { ...snapshot, metrics: {} }
   let reading: Reading
   try {
     reading = readPage(page)
@@ -236,7 +236,6 @@ function settleSentence(reply: Extract<WorkerReply, { type: "audio" | "speak-fai
     if (reply.type === "audio") {
       const buffer = context!.createBuffer(1, reply.samples.length, reply.sampleRate)
       buffer.getChannelData(0).set(reply.samples)
-      snapshot.metrics.audioSeconds += buffer.duration
       speech = buffer
     }
     s.ready.set(request.index, speech)

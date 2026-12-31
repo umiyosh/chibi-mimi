@@ -87,11 +87,10 @@ class FakeAudioContext {
   suspend() {
     return Promise.resolve()
   }
-  createBuffer(_channels: number, length: number, sampleRate: number) {
+  createBuffer() {
     const buffer = {
       text: "",
       voice: "",
-      duration: length / sampleRate,
       getChannelData: () => ({
         set: (samples: Float32Array) => {
           Object.assign(buffer, speeches.get(samples)!)

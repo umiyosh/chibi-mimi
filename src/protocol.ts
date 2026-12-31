@@ -23,8 +23,6 @@ export type Metrics = {
   firstAudioMs?: number
   /** Whether the model was already in memory when this article started. */
   modelWarm?: boolean
-  /** Seconds of speech synthesized for this article so far. */
-  audioSeconds: number
 }
 
 /** `version` grows with each snapshot, so a reader can drop one that arrives after a newer one. */
