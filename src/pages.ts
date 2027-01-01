@@ -198,42 +198,66 @@ function readJoined(
     })
   }
 
-  const whole = readLines(copy.html, places?.html, page)
-  whole.lines = placed(whole.lines, 0)
-  const isReached = (_: unknown, i: number) =>
-    whole.lines.some((line) => line.page === i && line.runs[0] && !line.isTitle)
-  const shown = copy.pages.map(({ texts }) => texts)
-  // What Readability takes for a part of the article changes with its length. Below the last page, it is what was read
-  // below the first one when that stood alone.
-  const below = whole.lines.filter((line) => line.page === count)
-  const known = new Set(
-    below.length && !added
-      ? readLines(copy.first, undefined, page).lines.map((it) => keyOf(it.sentences))
+  const read = readLines(copy.html, places?.html, page)
+  const whole = placed(read.lines, 0)
+  const firstAlone =
+    !added && whole.some((line) => line.page === count)
+      ? readLines(copy.first, undefined, page).lines
       : []
-  )
-  whole.lines = whole.lines.filter((line) => line.page < count || known.has(keyOf(line.sentences)))
-  if (copy.pages.every(isReached)) return { ...whole, shown, starts }
-  // Comments or cards can carry one id by mistake. They are pages only if they are where the article is.
+  const lines = withoutRest(whole, count, firstAlone)
+  const shown = copy.pages.map(({ texts }) => texts)
+  if (reachesAll(lines, count)) return { title: read.title, lines, shown, starts }
   const { repeats } = places ?? copy
-  if (repeats) {
-    const body = whole.lines.filter((line) => !line.isTitle && line.runs[0])
-    const inside = body.filter((line) => overlaps([repeats], line.runs[0]!))
-    if (inside.length <= body.length / 2) return null
-  }
+  if (repeats && !holdsArticle(repeats, lines)) return null
 
-  let title = ""
-  const lines = copy.pages.flatMap(({ html, hasTitle }, i) => {
+  const alone = copy.pages.flatMap(({ html, hasTitle }, i) => {
     const span = { from: starts[i] ?? 0, to: bounds[i + 1] ?? Infinity }
     if (added && !overlaps(added, span)) return []
-    const alone = readLines(html, places?.pages[i]?.html, page)
-    title ||= alone.title
-    // Without a heading, the title is the browser tab's. What is around the pages would come again with each of them.
-    return placed(alone.lines, i).filter(
-      (line) => line.page === i && (i === 0 || hasTitle || !line.isTitle)
-    )
+    const own = readLines(html, places?.pages[i]?.html, page)
+    return { title: own.title, lines: placed(own.lines, i), page: i, hasTitle }
   })
-  lines.push(...whole.lines.filter((line) => line.page === count))
-  return { title, lines, shown, starts }
+  const below = lines.filter((line) => line.page === count)
+  return { ...inOrder(alone, below), shown, starts }
+}
+
+/**
+ * The lines without those below the last of the `count` pages that are no part of the article. What Readability takes for
+ * a part of it changes with its length. Below the last page, it is what was read below the first one when that stood
+ * alone: `firstAlone`.
+ */
+function withoutRest(lines: Line[], count: number, firstAlone: Line[]): Line[] {
+  const known = new Set(firstAlone.map((line) => keyOf(line.sentences)))
+  return lines.filter((line) => line.page < count || known.has(keyOf(line.sentences)))
+}
+
+/** Whether the page extracted as a whole gave text of each of the `count` pages. */
+function reachesAll(lines: Line[], count: number): boolean {
+  const reached = new Set(
+    lines.filter((line) => line.runs[0] && !line.isTitle).map((line) => line.page)
+  )
+  return Array.from({ length: count }).every((_, i) => reached.has(i))
+}
+
+/**
+ * Whether the elements that come again are pages. Comments or cards can carry one id by mistake. They are pages only if
+ * they are where the article is.
+ */
+function holdsArticle(repeats: Span, lines: Line[]): boolean {
+  const body = lines.filter((line) => !line.isTitle && line.runs[0])
+  const inside = body.filter((line) => overlaps([repeats], line.runs[0]!))
+  return inside.length > body.length / 2
+}
+
+/** What was extracted from one page `alone`, and whether that page has a heading. */
+type Alone = { title: string; lines: Line[]; page: number; hasTitle: boolean }
+
+/** The article put together from its pages and what stands `below` the last one. */
+function inOrder(alone: Alone[], below: Line[]): { title: string; lines: Line[] } {
+  const lines = alone.flatMap(({ lines: own, page, hasTitle }) =>
+    // Without a heading, the title is the browser tab's. What is around the pages would come again with each of them.
+    own.filter((line) => line.page === page && (page === 0 || hasTitle || !line.isTitle))
+  )
+  return { title: alone.find(({ title }) => title)?.title ?? "", lines: [...lines, ...below] }
 }
 
 type Split = NonNullable<ReturnType<typeof splitPages>>
