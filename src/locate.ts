@@ -6,16 +6,20 @@
 import { Readability } from "@mozilla/readability"
 import { getSpeakableChunkText } from "../vendor/atodekiku/src/entities/tts/text/ttsText"
 import { arrangePage } from "./article"
-import { uncountedText, withoutSpace } from "./page/text"
+import { type Piece, readText, withoutSpace } from "./page/text"
 import type { Page, Run } from "./protocol"
 import { splitLine } from "./speech"
 
 const startsAttribute = "data-chibi-mimi-starts"
 
+/** Where the element's own pieces of text start, in order; none when it is not marked. */
+const startsOf = (element: Element): number[] =>
+  element.getAttribute(startsAttribute)?.split(" ").map(Number) ?? []
+
 /** Where the first, or the last, piece of text in the marked element starts, or undefined when it has none. */
 export const startIn = (element: Element, which: "first" | "last" = "first"): number | undefined =>
   [element, ...element.querySelectorAll(`[${startsAttribute}]`)]
-    .flatMap((it) => it.getAttribute(startsAttribute)?.split(" ").map(Number) ?? [])
+    .flatMap(startsOf)
     .sort((a, b) => a - b)
     .at(which === "first" ? 0 : -1)
 
@@ -24,7 +28,7 @@ export function elementAt(marked: Document, position: number): Element | null {
   let found: Element | null = null
   let nearest = -1
   for (const it of marked.querySelectorAll(`[${startsAttribute}]`)) {
-    for (const start of it.getAttribute(startsAttribute)!.split(" ").map(Number)) {
+    for (const start of startsOf(it)) {
       if (start > position || start <= nearest) continue
       nearest = start
       found = it
@@ -41,12 +45,20 @@ export function startBelow(element: Element): number | undefined {
   return next && startIn(next)
 }
 
-// These three follow vendor/atodekiku's articleImport.ts, which returns the article as Markdown and so without its
-// elements. Where they differ from it a sentence is not found, and a click on it does nothing.
+// From here to `readLines`, the code follows vendor/atodekiku's articleImport.ts, which returns the article as Markdown
+// and so without its elements. Where it differs from that a sentence is not found, and a click on it does nothing. Each
+// comment names what it follows, in articleImport.ts if no other file is named.
+
+/** `minimumArticleBodyLength`. */
 const charThreshold = 40
+
+/** `readableBlockSelector`. */
 const blockSelector = "h1,h2,h3,h4,h5,h6,p,ul,ol,li,pre,blockquote,figure,img,figcaption,table"
 
-/** What sets a block or a part of its text apart in the extraction's Markdown. */
+/**
+ * What sets a block or a part of its text apart in the extraction's Markdown: `readableBlockToMarkdown` and
+ * `inlineMarkdown`, and `tableToMarkdown` in articleImportTable.ts.
+ */
 const marks: Record<string, string> = {
   h1: "#",
   h2: "##",
@@ -72,7 +84,10 @@ const marks: Record<string, string> = {
   code: "`"
 }
 
-/** The same for two blocks if the extraction's Markdown is, and empty if it leaves the block out. */
+/**
+ * The same for two blocks if the extraction's Markdown is, and empty if it leaves the block out: the functions that
+ * `marks` follows, and `imageToMarkdown`.
+ */
 function markdownOf(node: Node): string {
   if (node.nodeType === Node.TEXT_NODE) return node.nodeValue!
   const element = node as Element
@@ -90,7 +105,7 @@ function markdownOf(node: Node): string {
   return mark && text.trim() ? `<${mark}>${text.trim()}</>` : text
 }
 
-/** The blocks that are read: of the same ones in a row, the extraction keeps the first. */
+/** The blocks that are read: of the same ones in a row, the extraction keeps the first (`dedupeAdjacentBlocks`). */
 function withoutRepeats(blocks: Element[]): Element[] {
   let last = ""
   return blocks.filter((block) => {
@@ -101,7 +116,10 @@ function withoutRepeats(blocks: Element[]): Element[] {
   })
 }
 
-/** The nodes of each line that a block becomes. */
+/**
+ * The nodes of each line that a block becomes: `figureToMarkdown`, `listToMarkdown` with `listItemToMarkdownLines`, and
+ * `collectRows` in articleImportTable.ts. Code and images have none, as `getSpeakableChunkText` in ttsText.ts drops them.
+ */
 function linesOf(block: Element): Node[][] {
   const children = [...block.children]
   switch (block.localName) {
@@ -127,10 +145,37 @@ function linesOf(block: Element): Node[][] {
   }
 }
 
+/** `isListElement`. */
 const isList = (node: Node) => node.nodeName === "UL" || node.nodeName === "OL"
 
 /** A line's text, with the position in the page of each of its characters, or -1. */
 type Line = { text: string; at: number[] }
+
+/** The lines of the article in the marked page, the title first. `pageText` is what its marks count. */
+function readLines(page: Document, pageText: string): Line[] {
+  const readLine = lineReader(pageText)
+  // `chooseArticleTitle`, for a title that is a heading of the page. `removeLeadingTitle` is not followed: a title that
+  // the body repeats is one more line here, and the matching passes over it.
+  const title = page.querySelector("h1")
+  const lines = title ? [readLine([title])] : []
+  // `extractReadableArticle`.
+  const content = new Readability<Node>(page, { charThreshold, serializer: (node) => node }).parse()
+    ?.content as Element | undefined
+  // `isTopLevelReadableBlock`.
+  const blocks = [...(content?.querySelectorAll(blockSelector) ?? [])].filter(
+    (it) => !it.parentElement?.closest(blockSelector)
+  )
+  // Repeats are read here too: `readLine` counts an element's pieces of text.
+  const read = new Map(blocks.map((block) => [block, linesOf(block).map(readLine)]))
+  for (const block of withoutRepeats(blocks)) lines.push(...read.get(block)!)
+  // `readableHtmlToText`: an article with no block besides its title is read as one line, as when its paragraphs are
+  // <section> elements.
+  const onlyTitle = lines.every(
+    ({ text }) => !text.trim() || (title && keyOf(text) === keyOf(lines[0]!.text))
+  )
+  if (content && onlyTitle) lines.push(readLine([content]))
+  return lines
+}
 
 /** Characters that the way through Markdown can add or drop. */
 const unstable = /[\s\\'`*]/
@@ -148,7 +193,10 @@ export const parseHtml = (html: string) => new DOMParser().parseFromString(html,
  */
 export function markPage({ html, text }: Page): Document | null {
   const marked = parseHtml(html)
-  return markStarts(marked) === text ? marked : null
+  const own = readText(marked)
+  if (own.text !== text) return null
+  own.pieces.forEach(markStart)
+  return marked
 }
 
 export function locateSentences(page: Page, sentences: string[]): Run[] {
@@ -162,24 +210,7 @@ export function locateIn(
   { url, text }: Pick<Page, "url" | "text">,
   sentences: string[]
 ): Run[] {
-  const page = parseHtml(arrangePage({ html: markedHtml, sourceUrl: url }))
-  const readLine = lineReader(text)
-  const title = page.querySelector("h1")
-  const lines = title ? [readLine([title])] : []
-  const content = new Readability<Node>(page, { charThreshold, serializer: (node) => node }).parse()
-    ?.content as Element | undefined
-  const blocks = [...(content?.querySelectorAll(blockSelector) ?? [])].filter(
-    (it) => !it.parentElement?.closest(blockSelector)
-  )
-  // Repeats are read here too: `readLine` counts an element's pieces of text.
-  const read = new Map(blocks.map((block) => [block, linesOf(block).map(readLine)]))
-  for (const block of withoutRepeats(blocks)) lines.push(...read.get(block)!)
-  // An article with no block besides its title is read as one line, as when its paragraphs are <section> elements.
-  const onlyTitle = lines.every(
-    ({ text: it }) => !it.trim() || (title && keyOf(it) === keyOf(lines[0]!.text))
-  )
-  if (content && onlyTitle) lines.push(readLine([content]))
-
+  const lines = readLines(parseHtml(arrangePage({ html: markedHtml, sourceUrl: url })), text)
   const owners = new Int32Array(text.length).fill(-1)
   for (const [index, at] of pair(sentences.map(keyOf), lines.flatMap(cutLine))) {
     for (const position of at) if (position >= 0 && owners[position]! < 0) owners[position] = index
@@ -188,46 +219,38 @@ export function locateIn(
 }
 
 /**
- * Writes on each element where its own pieces of text start, and returns the page's text without white space.
+ * Writes on the element that holds the piece of text where it starts.
  * Readability moves the text of a <div> into new paragraphs and drops the <div>, so there each piece gets an element of
  * its own to carry its mark: <data>, which Readability takes for a part of the text and counts nowhere.
  */
-function markStarts(page: Document): string {
-  let text = ""
-  const walker = page.createTreeWalker(page.documentElement, NodeFilter.SHOW_TEXT)
-  while (walker.nextNode()) {
-    const node = walker.currentNode as Text
-    let parent = node.parentElement!
-    const own = withoutSpace(node.data)
-    if (!own || parent.closest(uncountedText)) continue
-    if (parent.localName === "div") {
-      parent = page.createElement("data")
-      node.replaceWith(parent)
-      parent.append(node)
-    }
-    parent.setAttribute(
-      startsAttribute,
-      `${parent.getAttribute(startsAttribute) ?? ""} ${text.length}`.trim()
-    )
-    text += own
+function markStart({ node, from }: Piece) {
+  let parent = node.parentElement!
+  if (parent.localName === "div") {
+    parent = node.ownerDocument.createElement("data")
+    node.replaceWith(parent)
+    parent.append(node)
   }
-  return text
+  parent.setAttribute(
+    startsAttribute,
+    `${parent.getAttribute(startsAttribute) ?? ""} ${from}`.trim()
+  )
 }
 
 function lineReader(pageText: string) {
-  /** How many of an element's pieces of text were read, by its mark: a split paragraph has the mark on each part. */
-  const read = new Map<string, number>()
+  // How many of an element's pieces of text were read, by where the first one starts: a split paragraph has the mark on
+  // each part.
+  const read = new Map<number, number>()
   const startOf = (node: Node): number => {
-    const mark = node.parentElement?.closest(`[${startsAttribute}]`)?.getAttribute(startsAttribute)
+    const holder = node.parentElement?.closest(`[${startsAttribute}]`)
     const own = withoutSpace(node.nodeValue!)
-    if (!mark || !own) return -1
-    const starts = mark.split(" ").map(Number)
-    const first = read.get(mark) ?? 0
+    if (!holder || !own) return -1
+    const starts = startsOf(holder)
+    const first = read.get(starts[0]!) ?? 0
     const piece = starts
       .map((_, i) => (first + i) % starts.length)
       .find((i) => pageText.startsWith(own, starts[i]))
     if (piece === undefined) return -1
-    read.set(mark, piece + 1)
+    read.set(starts[0]!, piece + 1)
     return starts[piece]!
   }
   return (nodes: Node[]): Line => {
