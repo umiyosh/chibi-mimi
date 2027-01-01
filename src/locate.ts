@@ -6,7 +6,7 @@
 import { Readability } from "@mozilla/readability"
 import { getSpeakableChunkText } from "../vendor/atodekiku/src/entities/tts/text/ttsText"
 import { arrangePage } from "./article"
-import { type Piece, readText, withoutSpace } from "./page/text"
+import { minimumLength, type Piece, readText, withoutSpace } from "./page/text"
 import type { Page, Run } from "./protocol"
 import { splitLine } from "./speech"
 
@@ -48,9 +48,6 @@ export function startBelow(element: Element): number | undefined {
 // From here to `readLines`, the code follows vendor/atodekiku's articleImport.ts, which returns the article as Markdown
 // and so without its elements. Where it differs from that a sentence is not found, and a click on it does nothing. Each
 // comment names what it follows, in articleImport.ts if no other file is named.
-
-/** `minimumArticleBodyLength`. */
-const charThreshold = 40
 
 /** `readableBlockSelector`. */
 const blockSelector = "h1,h2,h3,h4,h5,h6,p,ul,ol,li,pre,blockquote,figure,img,figcaption,table"
@@ -159,8 +156,10 @@ function readLines(page: Document, pageText: string): Line[] {
   const title = page.querySelector("h1")
   const lines = title ? [readLine([title])] : []
   // `extractReadableArticle`.
-  const content = new Readability<Node>(page, { charThreshold, serializer: (node) => node }).parse()
-    ?.content as Element | undefined
+  const content = new Readability<Node>(page, {
+    charThreshold: minimumLength,
+    serializer: (node) => node
+  }).parse()?.content as Element | undefined
   // `isTopLevelReadableBlock`.
   const blocks = [...(content?.querySelectorAll(blockSelector) ?? [])].filter(
     (it) => !it.parentElement?.closest(blockSelector)

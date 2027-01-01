@@ -6,7 +6,7 @@
 import { extractArticle } from "./article"
 import { continues, kindOf } from "./continues"
 import { locateIn, locateSentences, markPage, parseHtml, startBelow, startIn } from "./locate"
-import { uncountedText, withoutSpace } from "./page/text"
+import { minimumLength, uncountedText, withoutSpace } from "./page/text"
 import type { GrownPage, Page, Run, Span } from "./protocol"
 import { toLines } from "./speech"
 
@@ -15,8 +15,11 @@ export type Reading = {
   sentences: string[]
   /** The lines that the sentences are from, without white space, to know them again on the next page. */
   lines: string[]
-  /** Where the sentences are. Separate, because the first sentence need not wait for it. */
-  locate: () => Run[]
+  /**
+   * Where the sentences are, and whether the page is `clickable`: most of the body was found, and not only the title.
+   * Separate, because the first sentence need not wait for it.
+   */
+  locate: () => { runs: Run[]; clickable: boolean }
 }
 
 /**
@@ -24,9 +27,6 @@ export type Reading = {
  * 0.4.18 all give it this class.
  */
 const barSelector = ".autopagerize_page_info"
-
-/** Text shorter than this is no page. The extraction takes no shorter article either. */
-const minimumLength = 40
 
 export function readPage(page: Page): Reading {
   const copy = splitPages(parseHtml(page.html))
@@ -40,12 +40,20 @@ export function readPage(page: Page): Reading {
       title: article.title,
       sentences,
       lines: lines.map(keyOf),
-      locate: () => locateSentences(page, sentences)
+      locate: () => located(article.title, sentences, locateSentences(page, sentences))
     }
   }
   const { title } = joined
   const { runs, ...read } = numbered(withoutRepeats(joined, new Set()))
-  return { title, ...read, locate: () => runs }
+  return { title, ...read, locate: () => located(title, read.sentences, runs) }
+}
+
+const titleLines = (title: string) => toLines({ title, body: "" })
+
+function located(title: string, sentences: string[], runs: Run[]) {
+  const first = titleLines(title).flat().length
+  const found = new Set(runs.map(({ index }) => index).filter((index) => index >= first)).size
+  return { runs, clickable: found > (sentences.length - first) / 2 }
 }
 
 /**
@@ -123,12 +131,12 @@ function readLines(html: string, marked: string | undefined, page: Page) {
   } catch {
     return { title: "", lines: [] }
   }
-  const titleLines = toLines({ title: article.title, body: "" }).length
+  const titleCount = titleLines(article.title).length
   const lines = toLines(article).map((sentences, i): Line => ({
     sentences,
     runs: [],
     page: 0,
-    isTitle: i < titleLines
+    isTitle: i < titleCount
   }))
   const owners = lines.flatMap((line) => line.sentences.map((_, index) => ({ line, index })))
   const runs = marked
@@ -347,6 +355,7 @@ function repeatsIn(page: Document): Element[] {
     let it = title ? heading.parentElement : null
     for (; it && it !== page.body && !titles.has(it); it = it.parentElement) titles.set(it, title)
   }
+  // Shorter text is no page.
   const isLong = (it: Element) => withoutSpace(it.textContent).length >= minimumLength
   // A group can hold elements that share nothing: the `id` of a <form> with a control named "id" is that control, and the
   // keys of all such forms are the same.

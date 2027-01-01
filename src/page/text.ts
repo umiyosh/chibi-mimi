@@ -4,6 +4,9 @@ import type { Run } from "../protocol"
 /** Elements whose text the page and the parsed copy of its HTML hold differently, or that never shows. */
 export const uncountedText = "script, style, noscript"
 
+/** The extraction takes no shorter article: `minimumArticleBodyLength` in vendor/atodekiku's articleImport.ts. */
+export const minimumLength = 40
+
 export const withoutSpace = (text: string) => text.replace(/\s/g, "")
 
 /** A piece of the page's text, as it was when the page was sent, and the positions from `from` up to `to` that it holds. */

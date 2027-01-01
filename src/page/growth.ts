@@ -1,12 +1,10 @@
 // The text that comes to the article's page while it is read: the next page, put under the first one by an extension that
 // joins pages or by the site itself.
 import type { GrownPage, Run, Span } from "../protocol"
-import { readText, type Piece } from "./text"
+import { minimumLength, readText, type Piece } from "./text"
 
 /** How long the page is left to finish what it is adding. */
 const settleMs = 300
-/** Less new text than this waits for more. An article is no shorter, and a clock or a counter is. */
-const minimumLength = 40
 
 const spansOf = (pieces: Piece[]) => {
   const spans: Span[] = []
@@ -40,6 +38,7 @@ export function watchGrowth(
     const read = placesIn(pieces)
     const top = read[0]?.from ?? 0
     const added = pieces.filter(({ node, from }) => from >= top && !sent.has(node))
+    // Less new text waits for more. An article is no shorter, and a clock or a counter is.
     if (added.reduce((sum, { from, to }) => sum + to - from, 0) < minimumLength) return
     for (const { node } of added) sent.add(node)
     waiting = added
