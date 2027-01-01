@@ -29,7 +29,9 @@ const barSelector = ".autopagerize_page_info"
 const minimumLength = 40
 
 export function readPage(page: Page): Reading {
-  const joined = readJoined(page)
+  const copy = splitPages(parseHtml(page.html))
+  // Only joined pages are marked here. The first sentence of a single page would wait for it.
+  const joined = copy && readJoined(page, copy, markPage(page))
   if (!joined?.lines.length) {
     const article = extractArticle({ html: page.html, sourceUrl: page.url })
     const lines = toLines(article)
@@ -51,14 +53,16 @@ export function readPage(page: Page): Reading {
  * comes `after`.
  */
 export function readAdded(page: GrownPage, read: { title: string; lines: Set<string> }) {
-  const joined = readJoined(page, page.added)
+  const copy = splitPages(parseHtml(page.html))
+  const marked = markPage(page)
+  const joined = copy && readJoined(page, copy, marked, page.added)
   const { lines, shown, starts } = joined ?? {
-    lines: readContinued(page, read),
+    lines: marked ? readContinued(page, marked, read) : [],
     shown: [],
     starts: []
   }
   const isNew = starts.map((start) => overlaps(page.added, { from: start, to: start + 1 }))
-  const isNext = continues(page)
+  const isNext = continues(page, marked)
   const added = lines.filter(({ runs, page: number }) => {
     if (!runs.length) return isNew[number]
     const own = runs.find((run) => overlaps(page.added, run))
@@ -144,10 +148,9 @@ function readLines(html: string, marked: string | undefined, page: Page) {
 /** The article when the site itself put more of it under what it showed: no part of the page is a page of its own. */
 function readContinued(
   page: GrownPage,
+  marked: Document,
   { title, lines: known }: { title: string; lines: Set<string> }
 ) {
-  const marked = markPage(page)
-  if (!marked) return []
   const { lines } = readLines(page.html, marked.documentElement.outerHTML, page)
   // Text that makes Readability choose another part of the page is not more of this article.
   if (!lines.some((line) => !line.isTitle && known.has(keyOf(line.sentences)))) return []
@@ -167,13 +170,16 @@ function readContinued(
 }
 
 /**
- * The articles of all the pages joined in this one, in order, or null when there is only one page. With `added`, those
- * of the pages that hold some of that text are enough.
+ * The articles of all the pages joined in this one, in order, or null when there is only one page. `copy` is the page
+ * split, and `marked` the whole page with its positions. With `added`, those of the pages that hold some of that text
+ * are enough.
  */
-function readJoined(page: Page, added?: Span[]): Joined | null {
-  const copy = splitPages(parseHtml(page.html))
-  if (!copy) return null
-  const marked = markPage(page)
+function readJoined(
+  page: Page,
+  copy: Split,
+  marked: Document | null,
+  added?: Span[]
+): Joined | null {
   const places = marked && splitPages(marked)
   const count = copy.pages.length
   const starts = places?.pages.map(({ start }) => start) ?? []
@@ -230,10 +236,13 @@ function readJoined(page: Page, added?: Span[]): Joined | null {
   return { title, lines, shown, starts }
 }
 
+type Split = NonNullable<ReturnType<typeof splitPages>>
+
 /**
  * The HTML of the document without the bars, that with only the `first` page, and that with each of its joined pages
  * alone. If the document is marked, also where the text of each page and the text `below` the last one start. `repeats`
- * is where the pages are when only their likeness says that they are pages. Null when nothing was joined to it.
+ * is where the pages are when only their likeness says that they are pages. Null when nothing was joined to it. The
+ * document is left as it was.
  */
 function splitPages(page: Document) {
   const bars = barsIn(page)
@@ -253,13 +262,16 @@ function splitPages(page: Document) {
   nodes.push(last.slice(0, end || last.length))
   const lowest = nodes.at(-1)!.findLast(isElement)
   const below = lowest && startBelow(lowest)
+  const all = [...parent.childNodes]
   const show = (shown: ChildNode[]) => {
     parent.replaceChildren(...shown)
-    return page.documentElement.outerHTML
+    const html = page.documentElement.outerHTML
+    const hasTitle = page.querySelector("h1") !== null
+    parent.replaceChildren(...all)
+    return { html, hasTitle }
   }
   const pages = nodes.map((own) => ({
-    html: show(own),
-    hasTitle: page.querySelector("h1") !== null,
+    ...show(own),
     texts: new Set(own.filter(isElement).flatMap(textsIn)),
     start: Math.min(...own.map((node) => (isElement(node) ? startIn(node) : null) ?? Infinity))
   }))
@@ -269,8 +281,8 @@ function splitPages(page: Document) {
   }
   const around = last.slice(end || last.length)
   return {
-    first: show([...nodes[0]!, ...around]),
-    html: show([...nodes.flat(), ...around]),
+    first: show([...nodes[0]!, ...around]).html,
+    html: show([...nodes.flat(), ...around]).html,
     pages,
     below,
     repeats
@@ -312,6 +324,8 @@ function repeatsIn(page: Document): Element[] {
     for (; it && it !== page.body && !titles.has(it); it = it.parentElement) titles.set(it, title)
   }
   const isLong = (it: Element) => withoutSpace(it.textContent).length >= minimumLength
+  // A group can hold elements that share nothing: the `id` of a <form> with a control named "id" is that control, and the
+  // keys of all such forms are the same.
   const isAgain = (it: Element, first: Element) =>
     it !== first &&
     kindOf(it) === kindOf(first) &&
