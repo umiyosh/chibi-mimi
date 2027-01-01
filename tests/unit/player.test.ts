@@ -53,6 +53,119 @@ describe("a page that is still loading", () => {
   })
 })
 
+describe("a page without an article", () => {
+  it("is said to have none, and ends the reading before it", async () => {
+    await read(good)
+    await read(["お知らせ"])
+    expect(shown("status")).toBe("このページから記事の本文を見つけられませんでした。")
+    expect(shown("hint")).toBe("記事の本文が表示されたページで、もう一度押してください。")
+    expect(document.getElementById("stop")!.hidden).toBe(true)
+    expect(stage.sounding).toBeNull()
+
+    await read(other)
+    await finishAll()
+    expect(stage.played).toEqual([good[0], ...other])
+  })
+})
+
+describe("while the model is loading", () => {
+  const bar = () => document.getElementById("bar") as HTMLProgressElement
+
+  beforeEach(async () => {
+    stage.heldLoads = []
+    await read(good)
+    expect(stage.heldLoads).toHaveLength(1)
+  })
+
+  it("shows how much of it is there, and reads once it is", async () => {
+    const [load] = stage.heldLoads!
+    expect(shown("status")).toBe("音声モデルを準備しています… 0%")
+    await load!.reply({ type: "progress", fraction: 0.424 })
+    expect(shown("status")).toBe("音声モデルを準備しています… 42%")
+    expect(shown("title")).toBe(good[0])
+    expect(bar().hidden).toBe(false)
+    expect(bar().value).toBe(0.424)
+    expect(stage.asked).toEqual([])
+
+    await load!.reply({ type: "loaded" })
+    expect(bar().hidden).toBe(true)
+    await finishAll()
+    expect(stage.played).toEqual(good)
+  })
+
+  it("goes on with the same download for another article, and reads only that one", async () => {
+    const [load] = stage.heldLoads!
+    await load!.reply({ type: "progress", fraction: 0.3 })
+    await read(other)
+    expect(stage.heldLoads).toHaveLength(1)
+    await load!.reply({ type: "progress", fraction: 0.6 })
+    expect(shown("status")).toBe("音声モデルを準備しています… 60%")
+    expect(shown("title")).toBe(other[0])
+
+    await load!.reply({ type: "loaded" })
+    await finishAll()
+    expect(stage.asked).toEqual(other)
+    expect(stage.played).toEqual(other)
+  })
+
+  it("stays stopped after a stop, whatever comes of the download", async () => {
+    const [load] = stage.heldLoads!
+    await click("stop")
+    await load!.reply({ type: "progress", fraction: 0.6 })
+    expect(shown("status")).toBe("読みたい記事のタブで押してください。")
+    await load!.reply({ type: "load-failed", message: "offline" })
+    expect(shown("status")).toBe("読みたい記事のタブで押してください。")
+    expect(stage.asked).toEqual([])
+  })
+
+  it("shows no download for the next article, for which the model is there already", async () => {
+    await stage.heldLoads![0]!.reply({ type: "loaded" })
+    stage.heldResumes = []
+    await read(other)
+    expect(stage.heldLoads).toHaveLength(1)
+    expect(shown("status")).toBe("読み上げを準備しています…")
+    expect(bar().hasAttribute("value")).toBe(false)
+  })
+
+  it.each([
+    ["the download fails", "reply"],
+    ["the worker breaks", "crash"]
+  ] as const)("says so when %s, and loads it again at the next click", async (_, failure) => {
+    const [load] = stage.heldLoads!
+    if (failure === "reply") await load!.reply({ type: "load-failed", message: "offline" })
+    else await load!.crash("no script")
+    expect(shown("status")).toBe("音声モデルを取得できませんでした。")
+    expect(shown("hint")).toBe("ネットワークにつながっているかを確かめて、もう一度押してください。")
+    expect(stage.asked).toEqual([])
+
+    await click("read")
+    expect(shown("status")).toBe("音声モデルを準備しています… 0%")
+    expect(stage.heldLoads).toHaveLength(2)
+    await stage.heldLoads![1]!.reply({ type: "loaded" })
+    await finishAll()
+    expect(stage.played).toEqual(good)
+  })
+})
+
+describe("one sentence at a time", () => {
+  it("is asked of the worker, and another article waits for the one of the article before", async () => {
+    stage.heldAnswers = []
+    await read(good)
+    expect(stage.asked).toEqual([good[0]])
+    await read(other)
+    expect(stage.asked).toEqual([good[0]])
+    stage.heldAnswers.shift()!()
+    await settle()
+    expect(stage.asked).toEqual([good[0], other[0]])
+    expect(stage.sounding).toBeNull()
+
+    await releaseAnswers()
+    stage.heldAnswers = null
+    await finishAll()
+    expect(stage.played).toEqual(other)
+  })
+})
+
 describe("the link to the preview of AtodeKiku", () => {
   const preview = () => document.getElementById("preview") as HTMLAnchorElement
 

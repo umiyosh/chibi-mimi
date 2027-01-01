@@ -90,7 +90,7 @@ function render({ state }: Snapshot) {
   }
 }
 
-let latest: Snapshot = { version: 0, state: { phase: "idle" }, metrics: { audioSeconds: 0 } }
+let latest: Snapshot = { version: 0, state: { phase: "idle" }, metrics: {} }
 function show(snapshot: Snapshot) {
   if (snapshot.version < latest.version) return
   latest = snapshot

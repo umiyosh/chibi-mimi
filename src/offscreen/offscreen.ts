@@ -1,10 +1,10 @@
 // The one player. It outlives the popup: the popup sends commands and shows the snapshots this document publishes.
 //
 // An article is a list of sentences. The worker synthesizes one sentence at a time, at most `lookahead` ahead of the
-// one playing, and each sentence plays as soon as it and those before it are ready. A stop or a new article takes a
-// new session number, so a sentence the worker finishes for an older session is dropped instead of played. A move to
-// another sentence keeps the session: the worker is asked for what is missing from the new position on. So does another
-// voice: the sentence that sounds is heard to its end, and those after it are synthesized again.
+// one playing, and each sentence plays as soon as it and those before it are ready. A new article is a new session, so
+// a sentence the worker finishes for an older one is dropped instead of played. A move to another sentence keeps the
+// session: the worker is asked for what is missing from the new position on. So does another voice: the sentence that
+// sounds is heard to its end, and those after it are synthesized again.
 import { readAdded, readPage, type Reading } from "../pages"
 import type {
   ErrorKind,
@@ -16,16 +16,15 @@ import type {
   PageEvent,
   PlayerState,
   PopupEvent,
-  Snapshot,
-  WorkerReply
+  Snapshot
 } from "../protocol"
 import { splitLine } from "../speech"
 import { chosenVoice, type Voice } from "../voice"
+import { isLoaded, isSpeaking, loadModel, speak, type Speech } from "./synthesizer"
 
 const lookahead = 3
 
 type Session = {
-  id: number
   title: string
   /** Those of a page that is joined to the article while it is read are put where the page has them. */
   sentences: string[]
@@ -40,6 +39,8 @@ type Session = {
   ready: Map<number, AudioBuffer | null>
   /** The sentences that were skipped because the model could not speak them. */
   failed: Set<number>
+  /** The sentence that is being synthesized, and the voice it was asked for in. */
+  asked: { index: number; voice: Voice } | null
   source: AudioBufferSourceNode | null
   paused: boolean
   /** The page knows where the sentences are, and answers clicks. */
@@ -48,25 +49,19 @@ type Session = {
 
 let current = 0
 let session: Session | null = null
-let snapshot: Snapshot = { version: 0, state: { phase: "idle" }, metrics: { audioSeconds: 0 } }
-let inflight: { session: number; index: number; voice: Voice } | null = null
+let snapshot: Snapshot = { version: 0, state: { phase: "idle" }, metrics: {} }
 let context: AudioContext | null = null
 /** The tab of the article being read. Closing the port is what ends the click handling there and takes the mark away. */
 let tab: chrome.runtime.Port | null = null
 
-let worker: Worker | null = null
-let model: Promise<void> | null = null
-let modelLoaded = false
-let settleModel: { resolve: () => void; reject: (error: Error) => void } | null = null
-
-function publish(state: PlayerState, metrics: Partial<Metrics> = {}) {
+function publish(state: PlayerState, metrics: Metrics = {}) {
   snapshot = { version: snapshot.version + 1, state, metrics: { ...snapshot.metrics, ...metrics } }
   const event: PopupEvent = { target: "popup", type: "snapshot", snapshot }
   // With the popup closed nobody receives this; the popup asks for the snapshot when it opens.
   chrome.runtime.sendMessage(event).catch(() => {})
 }
 
-function publishPosition(s: Session, metrics: Partial<Metrics> = {}) {
+function publishPosition(s: Session, metrics: Metrics = {}) {
   const { title, playing: index, clickable } = s
   tellTab({ type: "reading", index })
   publish(
@@ -89,50 +84,15 @@ function fail(error: ErrorKind, detail: string) {
   publish({ phase: "error", error, detail })
 }
 
-function ensureModel(): Promise<void> {
-  if (!worker) {
-    worker = new Worker("tts-worker.js", { type: "module" })
-    worker.onmessage = onWorkerReply
-    worker.onerror = (event) => settleModel?.reject(new Error(event.message))
-  }
-  model ??= new Promise<void>((resolve, reject) => {
-    settleModel = { resolve, reject }
-    worker!.postMessage({ type: "load" })
-  }).then(
-    () => {
-      modelLoaded = true
-    },
-    (error: Error) => {
-      model = null
-      throw error
-    }
-  )
-  return model
-}
-
-function onWorkerReply({ data }: MessageEvent<WorkerReply>) {
-  switch (data.type) {
-    case "progress":
-      if (snapshot.state.phase === "preparing")
-        publish({ ...snapshot.state, progress: data.fraction })
-      return
-    case "loaded":
-      settleModel?.resolve()
-      return
-    case "load-failed":
-      settleModel?.reject(new Error(data.message))
-      return
-    case "audio":
-    case "speak-failed":
-      settleSentence(data)
-  }
+function showProgress(progress: number) {
+  if (snapshot.state.phase === "preparing") publish({ ...snapshot.state, progress })
 }
 
 async function start(port: chrome.runtime.Port, clickedAt: number, page: Page) {
   stop()
   tab = port
   const id = current
-  snapshot = { ...snapshot, metrics: { audioSeconds: 0 } }
+  snapshot = { ...snapshot, metrics: {} }
   let reading: Reading
   try {
     reading = readPage(page)
@@ -145,13 +105,13 @@ async function start(port: chrome.runtime.Port, clickedAt: number, page: Page) {
     fail("no_speech", "the article has no sentence to speak")
     return
   }
-  const modelWarm = modelLoaded
+  const modelWarm = isLoaded()
   publish(
     { phase: "preparing", title, progress: modelWarm ? null : 0 },
     { extractMs: Date.now() - clickedAt, modelWarm }
   )
   try {
-    await ensureModel()
+    await loadModel(showProgress)
   } catch (error) {
     if (id === current) fail("model_failed", String(error))
     return
@@ -162,7 +122,6 @@ async function start(port: chrome.runtime.Port, clickedAt: number, page: Page) {
   // Stopped, or another article started, while the audio output was starting.
   if (id !== current) return
   session = {
-    id,
     title,
     sentences,
     lines: new Set(reading.lines),
@@ -171,6 +130,7 @@ async function start(port: chrome.runtime.Port, clickedAt: number, page: Page) {
     playing: 0,
     ready: new Map(),
     failed: new Set(),
+    asked: null,
     source: null,
     paused: false,
     clickable: false
@@ -207,7 +167,7 @@ function grow(page: GrownPage) {
   const numberOf = (index: number) => (index < at ? index : index + count)
   s.ready = new Map([...s.ready].map(([index, speech]) => [numberOf(index), speech]))
   s.failed = new Set([...s.failed].map(numberOf))
-  if (inflight?.session === s.id) inflight.index = numberOf(inflight.index)
+  if (s.asked) s.asked.index = numberOf(s.asked.index)
   for (const line of lines) s.lines.add(line)
   publishPosition(s)
   pump()
@@ -215,34 +175,33 @@ function grow(page: GrownPage) {
 
 function pump() {
   const s = session
-  if (!s || inflight) return
+  if (!s || isSpeaking()) return
   // The sentence that sounds needs no synthesis, also when its entry in `ready` went with the voice before.
   let index = s.source ? s.playing + 1 : s.playing
   while (s.ready.has(index)) index += 1
   if (index >= s.sentences.length || !isAhead(s, index)) return
-  const { voice } = s
-  inflight = { session: s.id, index, voice }
-  worker!.postMessage({ type: "speak", id: index, text: s.sentences[index], voice })
+  void synthesize(s, index)
 }
 
 const isAhead = (s: Session, index: number) => index >= s.playing && index < s.playing + lookahead
 
-function settleSentence(reply: Extract<WorkerReply, { type: "audio" | "speak-failed" }>) {
-  const request = inflight
-  inflight = null
-  const s = session
-  if (s && request?.session === s.id && request.voice === s.voice) {
-    let speech: AudioBuffer | null = null
-    if (reply.type === "audio") {
-      const buffer = context!.createBuffer(1, reply.samples.length, reply.sampleRate)
-      buffer.getChannelData(0).set(reply.samples)
-      snapshot.metrics.audioSeconds += buffer.duration
-      speech = buffer
-    }
-    s.ready.set(request.index, speech)
+async function synthesize(s: Session, index: number) {
+  const asked = { index, voice: s.voice }
+  s.asked = asked
+  const speech = await speak(index, s.sentences[index]!, asked.voice)
+  s.asked = null
+  // Stopped, or another article or voice chosen, while the worker was at it.
+  if (session === s && asked.voice === s.voice) {
+    s.ready.set(asked.index, speech && toBuffer(speech))
     if (!s.source) playNext(s)
   }
   pump()
+}
+
+function toBuffer({ samples, sampleRate }: Speech): AudioBuffer {
+  const buffer = context!.createBuffer(1, samples.length, sampleRate)
+  buffer.getChannelData(0).set(samples)
+  return buffer
 }
 
 function playNext(s: Session) {
