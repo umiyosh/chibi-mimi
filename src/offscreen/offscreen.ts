@@ -18,7 +18,6 @@ import type {
   PopupEvent,
   Snapshot
 } from "../protocol"
-import { splitLine } from "../speech"
 import { chosenVoice, type Voice } from "../voice"
 import { isLoaded, isSpeaking, loadModel, speak, type Speech } from "./synthesizer"
 
@@ -142,14 +141,10 @@ async function start(port: chrome.runtime.Port, clickedAt: number, page: Page) {
 
 function locate(s: Session, port: chrome.runtime.Port, reading: Reading) {
   if (tab !== port) return
-  const { sentences } = reading
-  const runs = reading.locate()
+  const { runs, clickable } = reading.locate()
   if (runs.length === 0) return
-  tellTab({ type: "located", runs, at: sentences.length, count: 0 })
-  // The popup invites to click the body, so what counts is that most of it, and not only the title, was found.
-  const first = splitLine(s.title).length
-  const found = new Set(runs.map(({ index }) => index).filter((index) => index >= first)).size
-  s.clickable = found > (s.sentences.length - first) / 2
+  tellTab({ type: "located", runs, at: reading.sentences.length, count: 0 })
+  s.clickable = clickable
 }
 
 /** Goes on into a page that was joined to the article. What is being read, or is paused, stays as it is. */

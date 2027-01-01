@@ -82,7 +82,7 @@ const read = (html: string) => {
   const reading = readPage(page)
   return {
     ...reading,
-    shown: shown(page.text, reading.sentences.length, reading.locate())
+    shown: shown(page.text, reading.sentences.length, reading.locate().runs)
   }
 }
 /** The page `before`, and what is read of it once it has become `after`. */
@@ -97,7 +97,7 @@ const grow = (before: string, after: string) => {
   while (end < old.text.length - from && old.text.at(-1 - end) === page.text.at(-1 - end)) end += 1
   const added = [{ from, to: page.text.length - end }]
   const moved = page.text.length - old.text.length
-  const read = locate().map((run) =>
+  const read = locate().runs.map((run) =>
     run.from < from ? run : { ...run, from: run.from + moved, to: run.to + moved }
   )
   const next = readAdded({ ...page, added, read }, { title, lines: new Set(lines) })
@@ -310,6 +310,29 @@ describe("an article on one page", () => {
   it("does not go on into another article that takes its place", () => {
     const next = site(`<main><article><h1>島の図書室</h1>${textOf(2, 5)}</article></main>`)
     expect(grow(single(""), next).sentences).toEqual([])
+  })
+
+  it.each([
+    [2, false],
+    [3, true]
+  ])("with %i of its 4 body sentences found on the page is clickable: %s", (found, clickable) => {
+    const body = [
+      "朝の港は静かです。",
+      "船が沖へ出ます。",
+      "市場に魚が並びます。",
+      "夕方に船が戻ります。"
+    ]
+    // The extraction puts new text in the place of a link that runs a script, so its text is not found on the page.
+    const lines = body.map((it, i) =>
+      i < found ? `<p>${it}</p>` : `<p><a href="javascript:void(0)">${it}</a></p>`
+    )
+    const names = ["港町の朝。", "船と市場の一日。"]
+    const html = site(`<article><h1>${names.join("")}</h1>${lines.join("")}</article>`)
+    const { sentences, locate } = readPage(pageOf(open(html)))
+    expect(sentences).toEqual([...names, ...body])
+    const { runs, clickable: isClickable } = locate()
+    expect([...new Set(runs.map(({ index }) => index))]).toHaveLength(names.length + found)
+    expect(isClickable).toBe(clickable)
   })
 
   it("is not found on a page without one, with or without bars", () => {
