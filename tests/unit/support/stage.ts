@@ -231,7 +231,10 @@ export const shown = (id: string) =>
     .getElementById(id)!
     .textContent.replace(/[ \n]+/g, " ")
     .trim()
-const turn = () => new Promise((resolve) => setTimeout(resolve, 0))
+const turn = () =>
+  vi.isFakeTimers()
+    ? vi.advanceTimersByTimeAsync(0)
+    : new Promise((resolve) => setTimeout(resolve, 0))
 /** Waits until everything that does not depend on the audio output or a held resume() has happened. */
 export const settle = async () => {
   await turn()
