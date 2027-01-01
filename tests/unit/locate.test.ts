@@ -296,6 +296,87 @@ describe("locateSentences on blocks that repeat the one before them", () => {
   })
 })
 
+describe("locateSentences on each kind of block that the extraction knows", () => {
+  // A kind that vendor/atodekiku comes to read otherwise fails here. Without this, clicks on it would just do nothing.
+  const kinds: [kind: string, block: string, read: string[]][] = [
+    ...["h1", "h2", "h3", "h4", "h5", "h6"].map((tag): [string, string, string[]] => [
+      tag,
+      `<${tag}>歯車の<b>手入れ</b></${tag}>`,
+      ["歯車の手入れ"]
+    ]),
+    [
+      "p",
+      "<p>油を<em>少し</em>さします。<br>布で拭きます。</p>",
+      ["油を少しさします。", "布で拭きます。"]
+    ],
+    [
+      "ul with a list in it",
+      "<ul><li>道具をそろえる<ul><li>油の缶</li><li>布</li></ul></li><li>歯車を外す</li></ul>",
+      ["道具をそろえる", "油の缶", "布", "歯車を外す"]
+    ],
+    [
+      "ol with a list in it",
+      "<ol><li><p>歯車を外す</p><ol><li>ねじを回す</li></ol></li><li>歯車を洗う</li></ol>",
+      ["歯車を外す", "ねじを回す", "歯車を洗う"]
+    ],
+    ["li without a list", "<li>歯車を外す</li>", ["歯車を外す"]],
+    ["blockquote", "<blockquote>針は動く。鐘は鳴る。</blockquote>", ["針は動く。", "鐘は鳴る。"]],
+    [
+      "blockquote with paragraphs",
+      "<blockquote><p>針は動く。</p><p>鐘は鳴る。</p></blockquote>",
+      ["針は動く。", "鐘は鳴る。"]
+    ],
+    [
+      "figure with an image",
+      `<figure><img src="/gear.png" alt="歯車の写真"><figcaption>直した歯車</figcaption></figure>`,
+      ["直した歯車"]
+    ],
+    [
+      "figure with a table",
+      "<figure><table><tr><th>部品</th><td>歯車</td></tr></table><figcaption>部品の表</figcaption></figure>",
+      ["部品 歯車", "部品の表"]
+    ],
+    [
+      "figure with a list",
+      "<figure><ul><li>大きい歯車</li><li>小さい歯車</li></ul></figure>",
+      ["大きい歯車", "小さい歯車"]
+    ],
+    [
+      "figure with code",
+      "<figure><pre>gear = 1</pre><figcaption>歯車の数</figcaption></figure>",
+      ["歯車の数"]
+    ],
+    ["figcaption without a figure", "<figcaption>直した歯車</figcaption>", ["直した歯車"]],
+    [
+      "table",
+      "<table><thead><tr><th>部品</th><th>数</th></tr></thead><tbody><tr><td><p>歯車</p></td><td>三十</td></tr></tbody></table>",
+      ["部品 数", "歯車 三十"]
+    ],
+    [
+      "table in a table, then words of the inner one",
+      "<figure><table><tr><th>部品</th><th>数</th></tr><tr><td>歯車<table><tr><td>大</td></tr><tr><td>小</td></tr></table></td><td>三十</td></tr></table><figcaption>大</figcaption></figure>",
+      ["部品 数", "歯車大小 三十", "大"]
+    ],
+    ["pre", "<pre>gear = 1</pre>", []],
+    ["img", `<img src="/gear.png" alt="歯車の写真">`, []]
+  ]
+  it.each(kinds)(
+    "finds the sentences of %s, and reads the same one after it once",
+    (_, block, read) => {
+      const { sentences, shown, under } = open(
+        article(
+          `<div id="once">${block}</div><div id="again">${block}</div><p id="next">これは次の段落です。</p>`
+        )
+      )
+      expect(sentences.slice(3, -2)).toEqual([...read, "これは次の段落です。"])
+      expect(sentences.map((_, i) => shown(i))).toEqual(sentences.map(words))
+      expect(under("#once")).toEqual(read.map((_, i) => 3 + i))
+      expect(under("#again")).toEqual([])
+      expect(under("#next")).toEqual([3 + read.length])
+    }
+  )
+})
+
 describe("locateSentences on text that is not read, or is spoken otherwise", () => {
   it("has no sentence for text that is not read, even with the words of one that is", () => {
     const copied = "町の有志が三年かけて、すべての歯車を直しました。"
