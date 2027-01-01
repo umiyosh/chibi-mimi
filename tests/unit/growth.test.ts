@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The next page, joined to the article's page while the first one is read.
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
   click,
   clickText,
@@ -18,7 +18,13 @@ import {
   stage
 } from "./support/stage"
 
-beforeEach(openPopup)
+beforeEach(async () => {
+  vi.useFakeTimers()
+  await openPopup()
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 const second = [
   "二日目の朝、時計台の前に長い列ができました。",
@@ -39,7 +45,7 @@ const join = (sentences: string[], number = 2) => {
 }
 /** Until the page's text is looked at again and the player has answered. */
 const noticed = async () => {
-  await new Promise((resolve) => setTimeout(resolve, 350))
+  await vi.advanceTimersByTimeAsync(350)
   await settle()
 }
 
@@ -101,7 +107,9 @@ describe("a page that is joined to the article while it is read", () => {
   it("is found when it comes while the player is still busy with the page before", async () => {
     await read(good)
     join(second)
-    await new Promise((resolve) => setTimeout(resolve, 305))
+    await settle()
+    // Not the async form, which would let the player answer before the third page comes.
+    vi.advanceTimersByTime(300)
     join(third, 3)
     await noticed()
     await noticed()
