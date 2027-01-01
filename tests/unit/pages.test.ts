@@ -278,6 +278,35 @@ describe("an article on one page", () => {
     expect(grow(single(""), single(late)).sentences).toEqual([])
   })
 
+  it.each([
+    ["ids of their own", "first", "second"],
+    ["one id", "question", "question"]
+  ])("is read to its end with forms that have %s and a field named id", (_, ...ids) => {
+    // As in a browser, where such a field hides the form's own id. jsdom leaves that out.
+    Object.defineProperty(HTMLFormElement.prototype, "id", {
+      configurable: true,
+      get(this: HTMLFormElement): Element | string {
+        return this.querySelector('[name="id"]') ?? this.getAttribute("id") ?? ""
+      }
+    })
+    const again = "答えは下の欄に書き、終わったら次へ進みます。"
+    const forms = ids.map(
+      (id, i) =>
+        `<form id="${id}" class="question">${textOf(i + 1, 4)}<p>${again}</p><input name="id"></form>`
+    )
+    try {
+      const { sentences } = read(
+        site(`<main><article>${heading}${forms.join("")}</article></main>`)
+      )
+      expect(sentences).toEqual([
+        title,
+        ...[1, 2].flatMap((n) => [...paragraphs(n, 4).flat(), again])
+      ])
+    } finally {
+      Reflect.deleteProperty(HTMLFormElement.prototype, "id")
+    }
+  })
+
   it("does not go on into another article that takes its place", () => {
     const next = site(`<main><article><h1>島の図書室</h1>${textOf(2, 5)}</article></main>`)
     expect(grow(single(""), next).sentences).toEqual([])

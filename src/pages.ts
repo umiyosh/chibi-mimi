@@ -324,8 +324,14 @@ function repeatsIn(page: Document): Element[] {
     for (; it && it !== page.body && !titles.has(it); it = it.parentElement) titles.set(it, title)
   }
   const isLong = (it: Element) => withoutSpace(it.textContent).length >= minimumLength
+  // A group can hold elements that share nothing: the `id` of a <form> with a control named "id" is that control, and the
+  // keys of all such forms are the same.
   const isAgain = (it: Element, first: Element) =>
-    it !== first && kindOf(it) === kindOf(first) && isLong(it)
+    it !== first &&
+    kindOf(it) === kindOf(first) &&
+    ((it.id !== "" && it.id === first.id) ||
+      (titles.has(it) && titles.get(it) === titles.get(first))) &&
+    isLong(it)
   // By what they share, so that a page with thousands of ids is gone through once.
   const groups = new Map<string, Element[]>()
   for (const it of [...page.body.querySelectorAll("[id]"), ...titles.keys()]) {
