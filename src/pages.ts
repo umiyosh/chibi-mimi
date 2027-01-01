@@ -313,11 +313,7 @@ function repeatsIn(page: Document): Element[] {
   }
   const isLong = (it: Element) => withoutSpace(it.textContent).length >= minimumLength
   const isAgain = (it: Element, first: Element) =>
-    it !== first &&
-    kindOf(it) === kindOf(first) &&
-    ((it.id !== "" && it.id === first.id) ||
-      (titles.has(it) && titles.get(it) === titles.get(first))) &&
-    isLong(it)
+    it !== first && kindOf(it) === kindOf(first) && isLong(it)
   // By what they share, so that a page with thousands of ids is gone through once.
   const groups = new Map<string, Element[]>()
   for (const it of [...page.body.querySelectorAll("[id]"), ...titles.keys()]) {
